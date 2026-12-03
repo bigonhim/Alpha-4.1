@@ -1,0 +1,33 @@
+{# purpose: structured economic hypotheses with expressions that test them | schema: HypothesisBatch | AlphaGo 4.0 #}
+TASK: Propose {{ n }} testable economic hypotheses for WorldQuant BRAIN alphas, each with 2–4 FASTEXPR expressions that
+test it in genuinely different ways.
+Research mode: {{ mode }} — {{ mode_hint }}
+Target settings: {{ settings }}
+{% if user_hypothesis %}
+Start from the researcher's own idea and sharpen it (every hypothesis must stay a test of it):
+"{{ user_hypothesis }}"
+{% endif %}
+
+{{ dataset_context }}
+{% if existing %}
+Hypotheses already on record (do NOT repeat them; a new hypothesis must differ in mechanism or data):
+{{ existing }}
+{% endif %}
+{% if families %}
+Your existing alpha families and how crowded they are (avoid the crowded ones unless the mode is EXPLOIT):
+{{ families }}
+{% endif %}
+
+For EVERY hypothesis state, in plain language:
+- the economic or behavioural mechanism, and why the effect may persist (limits to arbitrage, risk premium, behaviour);
+- why the chosen datasets / fields measure it (copy field ids EXACTLY from the list above — never invent one);
+- the direction (which stocks are long, which short) and the holding horizon;
+- the main risks and likely failure modes (e.g. HIGH_TURNOVER for fast data, SELF_CORRELATION for crowded ideas);
+- likely overlap with the existing families above;
+- what simulation evidence would FALSIFY it (e.g. "Sharpe < 0.5 in both signs across windows 66–252").
+
+Expressions: only listed fields and only operators from the operator list, at most {{ max_ops }} operators and
+{{ max_fields }} data fields each (count every call, + - * /, comparison and unary minus). The expressions of one
+hypothesis must differ in construction (level vs change, own history vs peers, conditioning), not only in numbers.
+Do not claim any expected Sharpe: nothing is known before simulation.
+Return JSON matching the schema.

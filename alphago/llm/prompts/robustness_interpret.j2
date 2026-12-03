@@ -1,0 +1,11 @@
+{# purpose: interpret robustness evidence without overstating it | schema: ResearchSummary | AlphaGo 4.0 #}
+TASK: Interpret this robustness evidence for one WorldQuant BRAIN alpha. Use ONLY the numbers given. Keep train,
+validation and test evidence separate and say which split each statement rests on. Mark any test listed as
+UNAVAILABLE as not evidence either way. Never call the alpha "safe" or predict its out-of-sample Sharpe.
+
+Alpha: {{ expression }}
+Settings: {{ settings }}
+In-sample metrics: {{ metrics }}
+Evidence (test, split, status, period, numbers):
+{{ evidence }}
+Return JSON matching the schema.

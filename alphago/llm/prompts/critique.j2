@@ -1,0 +1,26 @@
+{# purpose: stage-B economic critique of validated candidates | schema: CritiqueBatch | AlphaGo 4.0 #}
+TASK: Review these WorldQuant BRAIN alpha candidates as a sceptical senior quantitative researcher. They already
+passed deterministic validation (syntax, fields, operators, settings, duplicates): do NOT re-check syntax, and never
+predict Sharpe or claim a candidate will succeed — nothing is known before simulation.
+
+{{ dataset_context }}
+{% if families %}
+Existing alpha families of the researcher:
+{{ families }}
+{% endif %}
+
+Candidates (index, hypothesis, expression, settings):
+{{ candidates }}
+
+For each candidate answer:
+- Does the expression actually represent its stated hypothesis?
+- Is the direction (sign) economically coherent with the stated long/short side?
+- Is it unnecessarily complex? Does it combine signals that measure the same thing?
+- Is there a plausible mechanism for persistence?
+- Is it likely to duplicate one of the existing families (name it)?
+- What metric failures are likely (from: LOW_SHARPE, LOW_FITNESS, HIGH_TURNOVER, SELF_CORRELATION,
+  CONCENTRATED_WEIGHT, LOW_SUB_UNIVERSE_SHARPE)?
+- What cleaner expression would test the same mechanism (use only fields and operators already present)?
+Verdict: "simulate" (worth one simulation), "revise" (test the cleaner alternative instead) or "drop" (a serious
+economic problem). Be sparing with "drop".
+Return JSON matching the schema.

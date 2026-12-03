@@ -1,0 +1,27 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+.playwright-mcp/
+*.db
+*.db-wal
+*.db-shm
+.claude/settings.local.json
+docs/reference/
+debug.log
+
+# AlphaGo 4.0: local data, logs and secrets never go to source control
+*.log
+*.db-journal
+.env
+settings.json
+credentials.json
+engine.lock
+backups/
+exports/
+logs/
+docs/user-guide/.tmp/

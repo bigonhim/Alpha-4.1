@@ -1,0 +1,14 @@
+{# purpose: summarise a research period from recorded outcomes | schema: ResearchSummary | AlphaGo 4.0 #}
+TASK: Summarise this alpha research period for the researcher. Use ONLY the counts and figures given; state sample
+sizes next to every rate; do not claim an improvement that rests on fewer than 30 simulations.
+
+Period: {{ period }}
+Key figures:
+{{ kpis }}
+Per generator (simulations, robust unique ready per 1,000, sample size):
+{{ generators }}
+Hypotheses (status and evidence):
+{{ hypotheses }}
+Most frequent failing checks:
+{{ failures }}
+Return JSON matching the schema.

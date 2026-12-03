@@ -1,0 +1,293 @@
+{
+ "_note": "Defaults of AlphaGo 4.0. Copy keys you want to change into %APPDATA%/AlphaGo/settings.json. No credentials are kept in settings.",
+ "brain": {
+  "base_url": "https://api.worldquantbrain.com",
+  "max_slots": 8,
+  "multi_size": 10,
+  "quota_reserve": 200,
+  "relogin_threshold_s": 1000,
+  "request_timeout_s": 60.0,
+  "max_poll_minutes": 45,
+  "catalog_concurrency": 2,
+  "catalog_rps": 2.0,
+  "auto_first_sync": true,
+  "catalog_markets": 3,
+  "fields_resync_hours": 72
+ },
+ "alerts": {
+  "enabled": false,
+  "smtp_host": "",
+  "smtp_port": 587,
+  "security": "starttls",
+  "smtp_user": "",
+  "sender": "",
+  "recipient": "",
+  "triggers": {
+   "ready": true,
+   "task_finished": true,
+   "stuck": true,
+   "quota": true,
+   "persona": true,
+   "login_failed": true,
+   "llm_failing": true,
+   "daily_summary": false
+  },
+  "quiet_minutes": 30,
+  "stuck_minutes": 30,
+  "summary_hour": 18
+ },
+ "service": {
+  "keep_awake": true
+ },
+ "llm": {
+  "provider": "gemini",
+  "ideation_model": "",
+  "refine_model": "",
+  "describe_model": "",
+  "thinking_level": "low",
+  "start_rpm": 6.0,
+  "ideas_per_call": 8,
+  "daily_call_budget": 400,
+  "ai_language": "English",
+  "self_check": true,
+  "fallbacks": [],
+  "tournament": {
+   "enabled": false,
+   "contestants": [],
+   "min_ideas": 60,
+   "locked": ""
+  },
+  "claude": {
+   "base_url": "",
+   "ideation_model": "",
+   "refine_model": "",
+   "describe_model": "",
+   "timeout_s": 0.0,
+   "num_ctx": 32768,
+   "num_predict": 8192,
+   "free_only": true
+  },
+  "openai": {
+   "base_url": "https://api.openai.com/v1",
+   "ideation_model": "",
+   "refine_model": "",
+   "describe_model": "",
+   "timeout_s": 0.0,
+   "num_ctx": 32768,
+   "num_predict": 8192,
+   "free_only": true
+  },
+  "ollama": {
+   "base_url": "http://localhost:11434",
+   "ideation_model": "",
+   "refine_model": "",
+   "describe_model": "",
+   "timeout_s": 0.0,
+   "num_ctx": 32768,
+   "num_predict": 8192,
+   "free_only": true
+  },
+  "openrouter": {
+   "base_url": "https://openrouter.ai/api/v1",
+   "ideation_model": "",
+   "refine_model": "",
+   "describe_model": "",
+   "timeout_s": 0.0,
+   "num_ctx": 32768,
+   "num_predict": 8192,
+   "free_only": true
+  }
+ },
+ "research": {
+  "mode": "assisted",
+  "goal": "general",
+  "region": "USA",
+  "universe": "TOP3000",
+  "delay": 1,
+  "batch_size": 12,
+  "max_rounds": 3,
+  "quota_share": 0.6,
+  "stop_after_empty_batches": 6,
+  "generator_mix": {
+   "llm": 0.5,
+   "template": 0.3,
+   "mutation": 0.2
+  },
+  "dataset_strategy": "opportunity",
+  "pinned_datasets": [],
+  "robustness_gate": true,
+  "family_cap_per_batch": 3,
+  "autopilot_daily_cap": 500,
+  "auto_daily": false,
+  "research_focus": "",
+  "task_cores": 4,
+  "task_sims": 500,
+  "tasks_per_day": 2,
+  "optimize_share": 0.2,
+  "repair_depth": 3,
+  "check_cap": 15,
+  "repair_task_sims": 150,
+  "duplicate_filter": true,
+  "cluster_share": 0.4,
+  "cluster_min": 150,
+  "field_screening": true,
+  "screen_min_sharpe": 0.5,
+  "screen_keep_share": 0.35,
+  "screen_keep_min": 4,
+  "truncation_agent": true,
+  "learn_refusals": true,
+  "implausible_guard": true,
+  "evolve_population": 0,
+  "evolve_mutation_rate": 0.05,
+  "evolve_holdout": true,
+  "evolve_max_corr": 0.5,
+  "evolve_keep_decay": false,
+  "auto_followups": false,
+  "evolve_llm_share": 0.25,
+  "hypothesis": "",
+  "category_backfill": false,
+  "power_pool_strict": true,
+  "favour_unused_operators": true
+ },
+ "programs": {
+  "genius_thresholds": {
+   "EXPERT": [
+    20.0,
+    10.0,
+    0.5
+   ],
+   "MASTER": [
+    120.0,
+    30.0,
+    1.0
+   ],
+   "GRANDMASTER": [
+    220.0,
+    60.0,
+    2.0
+   ]
+  },
+  "osmosis_points_total": 100000,
+  "osmosis_min_points": 1000,
+  "osmosis_max_points": 15000,
+  "osmosis_min_alphas": 10,
+  "osmosis_max_alphas": 35,
+  "osmosis_lock_weekday": 6,
+  "osmosis_lock_hour_et": 23,
+  "osmosis_lock_minute": 59,
+  "osmosis_plan_max": 30,
+  "osmosis_leave_out_sharpe2y": 0.5,
+  "osmosis_leave_out_turnover": 0.5,
+  "pp_max_per_scope": 15,
+  "pp_min_rating": "good",
+  "pp_max_corr": 0.5,
+  "daily_regular_submissions": 4,
+  "daily_super_submissions": 1
+ },
+ "spc": {
+  "model": "gpt",
+  "version": "5.6",
+  "frequency": "Daily",
+  "weight": "0.20",
+  "max_chars": 10000,
+  "required_fields": [
+   "company_name",
+   "ticker"
+  ],
+  "min_rows": 1,
+  "max_rows": 0,
+  "weight_field": "",
+  "side_field": "",
+  "benchmark": "SPY",
+  "auto_runs": 3,
+  "auto_max_rounds": 2,
+  "auto_min_overlap": 0.5,
+  "auto_check_prices": true,
+  "auto_min_priced": 0.9,
+  "auto_backtest_days": 0,
+  "auto_min_excess": 0.0,
+  "submit_path": "",
+  "submit_method": "POST",
+  "competition_id": "",
+  "submit_body": "{\"name\": \"{name}\", \"prompt\": \"{prompt}\", \"model\": \"{model}\", \"version\": \"{version}\", \"frequency\": \"{frequency}\", \"weight\": \"{weight}\"}",
+  "max_submits_per_day": 1,
+  "auto_submit": false
+ },
+ "aqp": {
+  "tag_prefix": "AQP",
+  "region": "USA",
+  "max_picks": 3,
+  "min_description_chars": 700,
+  "min_grade": 7,
+  "max_rounds": 2,
+  "max_similarity": 0.55
+ },
+ "themes": {
+  "items": [
+   {
+    "name": "GLB",
+    "enabled": true,
+    "region": "GLB",
+    "delay": 1,
+    "universe": "TOP3000",
+    "neutralization": "COUNTRY",
+    "decay": -1,
+    "dataset_ids": [],
+    "start": "",
+    "end": "",
+    "multiplier": 1.0,
+    "note": ""
+   }
+  ],
+  "auto_daily": false,
+  "task_sims": 300,
+  "task_cores": 2,
+  "check_matches": true
+ },
+ "python_alpha": {
+  "language": "",
+  "reference": "",
+  "starter": "",
+  "max_chars": 20000,
+  "ai_rounds": 2
+ },
+ "targets": {
+  "sharpe_min": 2.0,
+  "fitness_min": 1.4,
+  "turnover_max": 0.5,
+  "self_corr_max": 0.5,
+  "prod_corr_max": 0.5,
+  "drawdown_max": 0.0,
+  "returns_min": 0.0
+ },
+ "v4": {
+  "adaptive_allocation": true,
+  "allocation_min_samples": 30,
+  "allocation_floor": 0.1,
+  "allocation_cap": 0.6,
+  "allocation_override": {},
+  "critic_stage_b": false,
+  "metadata_stale_days": 14,
+  "autopilot_max_minutes": 0,
+  "autopilot_allowed_moves": [
+   "EXPLORE",
+   "EXPLOIT",
+   "RECOMBINE",
+   "SIMPLIFY"
+  ],
+  "autopilot_allowed_generators": [
+   "llm",
+   "template",
+   "mutation",
+   "crossover",
+   "grammar",
+   "hypothesis"
+  ],
+  "approval_gate_sims": 50,
+  "robustness_test_years": 2,
+  "tpe_startup_trials": 20,
+  "tpe_gamma": 0.15,
+  "tpe_patience": 60
+ },
+ "autopilot_warning_accepted": false
+}
