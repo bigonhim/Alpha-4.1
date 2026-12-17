@@ -58,6 +58,8 @@ async def page() -> None:
                                     ("Scopes with some mistakes", sum(1 for s in scopes if s.some), "ag-amber")):
             v, _ = stat_tile(label, color, icon="public" if "Scopes" in label else "link")
             v.set_text(fmt_int(value))
+    for note in portfolio.portfolio_notes(scopes):
+        ui.label(note).classes("ag-red text-sm")
 
     lang = {"value": settings.llm.ai_language}
 
@@ -224,5 +226,6 @@ async def page() -> None:
             {"field": "points", "headerName": "Points", "width": 110},
             {"field": "method", "headerName": "Method", "width": 140},
             {"field": "status", "headerName": "Status", "width": 100},
-            num_col("os_weighted", "Points-weighted BRAIN OS Sharpe", 2, 250)], rows), theme="quartz").classes(
+            num_col("os_weighted", "Points-weighted BRAIN OS Sharpe", 2, 250)], rows), theme="quartz",
+            auto_size_columns=False).classes(  # inside a collapsed expansion; fixed widths
             "w-full h-[300px]")

@@ -152,7 +152,7 @@ async def startup() -> None:
     llm.configure()
     await llm.restore_models()
     from . import services  # noqa: F401  (registers remaining job kinds / listeners)
-    from .engine import catalog_sync, sync  # noqa: F401  (registers job kinds)
+    from .engine import catalog_sync, followups, sync  # noqa: F401  (registers job kinds)
     await simulator.start()
     from .engine.research import daily_scheduler, research
     await research.restore()                # tasks interrupted by a restart wait for the user
@@ -164,6 +164,13 @@ async def startup() -> None:
         await recount_operators()           # earlier versions counted backfills as operators
     except Exception:
         log.exception("operator recount failed")
+    try:                                    # 4.1: themes from the training material (config.KNOWN_THEMES)
+        from .config import settings as app_settings
+        from .engine.themes import ensure_known_themes
+        if ensure_known_themes():
+            app_settings.save()
+    except Exception:
+        log.exception("adding the known themes failed")
     await jobs.start()
     _tasks.append(asyncio.create_task(try_auto_login(), name="auto-login"))
     _tasks.append(asyncio.create_task(_keepalive(), name="keepalive"))

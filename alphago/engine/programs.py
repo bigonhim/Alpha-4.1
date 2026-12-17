@@ -196,6 +196,37 @@ async def quarter_signals() -> int:
     return n or 0
 
 
+def local_tiebreak(codes: list[str]) -> dict[str, Any]:
+    """Genius tie-breakers worked out from the expressions themselves (ts_backfill / group_backfill not counted):
+    avg distinct operators and fields per alpha (lower is better), distinct operators and fields overall (higher)."""
+    from .opcount import shape_of
+    ops_all: set[str] = set()
+    fields_all: set[str] = set()
+    per_ops: list[int] = []
+    per_fields: list[int] = []
+    for code in codes:
+        try:
+            sh = shape_of(code)
+        except Exception:  # noqa: BLE001 - unreadable code is left out
+            continue
+        per_ops.append(len(sh.unique_operators))
+        per_fields.append(len(sh.fields))
+        ops_all |= set(sh.unique_operators)
+        fields_all |= set(sh.fields)
+    n = len(per_ops)
+    return {"operatorAvg": round(sum(per_ops) / n, 2) if n else None,
+            "fieldAvg": round(sum(per_fields) / n, 2) if n else None,
+            "operatorCount": len(ops_all) or None, "fieldCount": len(fields_all) or None, "alphas": n}
+
+
+async def quarter_codes() -> list[str]:
+    start, _ = quarter_bounds()
+    start_dt = datetime(start.year, start.month, start.day, tzinfo=EASTERN)
+    async with db.session() as s:
+        return [c for c in await s.scalars(select(Alpha.code).where(Alpha.status == "ACTIVE",
+                                                                    Alpha.date_submitted >= start_dt)) if c]
+
+
 def _norm_level(level: Any) -> str:
     return str(level or "GOLD").upper().replace(" ", "").replace("_", "")
 
@@ -223,6 +254,7 @@ async def genius_status() -> dict[str, Any]:
         "performance": perf_v, "performance_target": t_perf, "days_left": (end - date.today()).days,
         "tiebreak": {k: summary.get(k) for k in ("operatorAvg", "fieldAvg", "operatorCount", "fieldCount",
                                                  "maxSimulationStreak", "communityActivity")},
+        "tiebreak_local": local_tiebreak(await quarter_codes()),     # 4.1: from this quarter's submitted expressions
         "summary": summary,
     }
 

@@ -542,7 +542,7 @@ def test_taxonomy_is_one_source_of_truth():
     assert taxonomy.classify("Other", name="Option Greeks").key == "option"
     assert taxonomy.classify(None, description="Daily investor sentiment scores").key == "sentiment"
     assert taxonomy.classify("Zzz").key == "other"
-    assert settings_for_category("Fundamental") == (0, "SUBINDUSTRY", 0.08, "ON")
+    assert settings_for_category("Fundamental") == (0, "INDUSTRY", 0.08, "ON")       # 4.1: article "neutralization by dataset category"
     assert settings_for_category("News")[0] == 6 and settings_for_category("Price Volume")[3] == "OFF"
     assert windows_for_category("Analyst")[0] == 252 and windows_for_category("News")[0] == 22
     assert backfill_for("Earnings") == 63 and backfill_for("Option") == 5 and backfill_for("Zzz", 120) == 120

@@ -366,7 +366,7 @@ async def page() -> None:
 
     # ------------------------------------------------------------ AI idea batches (v1)
     with ui.expansion("AI idea batches (LLM ideas, templates and mutations, ~12 ideas per batch)", icon="lightbulb",
-                      value=False).classes("w-full"):
+                      value=False).classes("w-full") as batches_exp:
         with ui.row().classes("w-full gap-5 items-stretch no-wrap"):
             with card("w-[60%]"):
                 with ui.row().classes("gap-3 items-end w-full"):
@@ -512,7 +512,9 @@ async def page() -> None:
                 ui.space()
                 approve_btn = ui.button("Approve selected & simulate", icon="play_arrow").props("color=positive")
                 reject_btn = ui.button("Reject batch", icon="close").props("flat color=negative")
-            approval_grid = ui.aggrid(grid_options(APPROVAL_COLUMNS, [], multi=True), theme="quartz").classes(
+            # starts hidden: fitting columns at zero width only logs AG Grid warning #29, so fit once shown
+            approval_grid = ui.aggrid(grid_options(APPROVAL_COLUMNS, [], multi=True), theme="quartz",
+                                      auto_size_columns=False).classes(
                 "w-full h-[380px]")
         approval_card.set_visibility(False)
         approval_state = {"batch": None}
@@ -537,6 +539,8 @@ async def page() -> None:
             approval_title.set_text(f"Batch #{bid} awaiting approval — {len(cands)} ideas (≈ {len(cands)} simulations)")
             approval_card.set_visibility(True)
             await ui.run_javascript("await new Promise(r => setTimeout(r, 300));")
+            if batches_exp.value:  # collapsed: fit_grids sizes it when opened
+                approval_grid.run_grid_method("sizeColumnsToFit")
             approval_grid.run_grid_method("selectAll")
 
         async def do_approve() -> None:
@@ -558,9 +562,19 @@ async def page() -> None:
             with ui.row().classes("items-center w-full"):
                 ui.label("Batch history").classes("ag-section-title")
                 ui.label("Double-click a batch to see its alphas").classes("ag-muted text-sm")
-            hist = ui.aggrid(grid_options(HISTORY_COLUMNS, []), theme="quartz").classes("w-full h-[320px]")
+            hist = ui.aggrid(grid_options(HISTORY_COLUMNS, []), theme="quartz", auto_size_columns=False).classes("w-full h-[320px]")
             detail_title = ui.label().classes("ag-section-title mt-2")
-            detail = ui.aggrid(grid_options(RESULT_COLUMNS, []), theme="quartz").classes("w-full h-[360px]")
+            detail = ui.aggrid(grid_options(RESULT_COLUMNS, []), theme="quartz", auto_size_columns=False).classes("w-full h-[360px]")
+
+        async def fit_grids(e) -> None:  # noqa: ANN001
+            """The grids live in a collapsed expansion; fit columns once it is open and has a width."""
+            if not e.value:
+                return
+            await ui.run_javascript("await new Promise(r => setTimeout(r, 300));")
+            for g in (hist, detail, *([approval_grid] if approval_card.visible else [])):
+                g.run_grid_method("sizeColumnsToFit")
+
+        batches_exp.on_value_change(fit_grids)
 
         async def show_batch(e) -> None:  # noqa: ANN001
             bid = (e.args.get("data") or {}).get("id")

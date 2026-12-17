@@ -85,6 +85,27 @@ class RateGate:
             b.rate = min(b.max_rate, b.rate * self.RECOVER_FACTOR)
             b.ok_streak = 0
 
+    def observe_headers(self, name: str, headers) -> float:  # noqa: ANN001  (httpx.Headers or dict)
+        """Pace from BRAIN's own rate-limit headers *before* a 429 (as the official ACE library does): with no request
+        left this second, the bucket waits 1 s; with at most one left this minute, it waits until the minute turns
+        (60 s when BRAIN gives no reset). Returns the pause opened (0 when none). Missing headers change nothing."""
+        def _int(key: str) -> int | None:
+            try:
+                value = headers.get(key)
+                return None if value is None else int(float(value))
+            except (TypeError, ValueError):
+                return None
+        rem_s, rem_m = _int("x-ratelimit-remaining-second"), _int("x-ratelimit-remaining-minute")
+        wait = 0.0
+        if rem_m is not None and rem_m <= 1:
+            wait = 60.0
+        elif rem_s is not None and rem_s < 1:
+            wait = 1.0
+        if wait:
+            b = self.bucket(name)
+            b.cooldown_until = max(b.cooldown_until, time.monotonic() + wait)
+        return wait
+
     def snapshot(self) -> dict[str, dict[str, float]]:
         return {n: {"rate": round(b.rate, 3), "cooldown_s": round(max(0.0, b.cooldown_until - time.monotonic()), 1),
                     "throttled": b.throttled_total} for n, b in self.buckets.items()}

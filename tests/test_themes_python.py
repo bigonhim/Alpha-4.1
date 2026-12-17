@@ -80,14 +80,16 @@ async def test_daily_theme_planning_only_when_switched_on(database, monkeypatch)
 
 # ---------------------------------------------------------------- Python alphas
 
-GOOD = "import numpy as np\n\ndef alpha(data):\n    return -data['close'].pct_change(5)\n"
+GOOD = ("from brain.alphas import alpha\nimport numpy as np\n\n\n@alpha(data=[\"returns\"], store=[])\n"
+        "def reversal(data, store):\n    return (-np.nanmean(data.returns[-5:], axis=0)).astype(np.float32)\n")
+# 4.1: BRAIN's documented Python Alpha contract (knowledge/python_spec.py) replaced the guessed `def alpha(data)` shape
 
 
 def test_local_check_blocks_unsafe_or_broken_code() -> None:
     assert pa.check_code(GOOD).ok
     assert not pa.check_code("def alpha(:\n").ok
     bad = pa.check_code("import os\n\ndef alpha(d):\n    eval('1')\n    return open('x')\n")
-    assert not bad.ok and len(bad.errors) == 3
+    assert not bad.ok and sum(("os" in e) or ("eval" in e) or ("open" in e) for e in bad.errors) == 3
     assert not pa.check_code("").ok
     assert any("function" in w for w in pa.check_code("x = 1\n").warnings)
 
@@ -150,7 +152,8 @@ async def test_ai_code_that_fails_the_check_is_fixed(monkeypatch) -> None:
 
     monkeypatch.setattr(pa, "llm", FakeLLM())
     out = await pa.write_code("short-term reversal")
-    assert out["check"]["ok"] and out["rounds"] == 2 and "import of os" in calls[1] and not out["verified"]
+    assert out["check"]["ok"] and out["rounds"] == 2 and "import of os" in calls[1] and out["verified"]
+    assert "@alpha" in calls[0]                       # the built-in contract is part of every prompt
     assert "```" not in out["code"]
 
 

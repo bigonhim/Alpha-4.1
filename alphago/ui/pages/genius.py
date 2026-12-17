@@ -64,6 +64,17 @@ async def page() -> None:
                      "distinct operators {} · distinct fields {} · max simulation streak {}".format(
                          fmt_num(tb.get("operatorAvg")), fmt_num(tb.get("fieldAvg")), tb.get("operatorCount") or "—",
                          tb.get("fieldCount") or "—", tb.get("maxSimulationStreak") or "—")).classes("ag-muted text-sm")
+            lt = st.get("tiebreak_local") or {}
+            if lt.get("alphas"):
+                ui.label("Worked out from your {} submissions this quarter: avg operators/alpha {} · avg fields/alpha {} · "
+                         "distinct operators {} · distinct fields {} (ts_backfill / group_backfill not counted)".format(
+                             lt["alphas"], fmt_num(lt.get("operatorAvg")), fmt_num(lt.get("fieldAvg")),
+                             lt.get("operatorCount") or "—", lt.get("fieldCount") or "—")).classes("ag-muted text-xs")
+            from ...knowledge import rulebook as rb
+            ui.label("Level access (training material): " + " · ".join(
+                f"{lvl.title()} {v['data']:.0%} of data fields / {v['operators']:.0%} of operators"
+                for lvl, v in rb.GENIUS_LEVELS.items()) + f". A pyramid lights at {rb.GENIUS_PYRAMID_MIN_ALPHAS} alphas; "
+                f"an alpha counts toward at most {rb.GENIUS_MAX_PYRAMIDS_PER_ALPHA} pyramids.").classes("ag-muted text-xs")
             with ui.expansion("Edit level thresholds (signals, pyramids, performance)").classes("w-full"):
                 th = settings.programs.genius_thresholds
                 inputs = {}

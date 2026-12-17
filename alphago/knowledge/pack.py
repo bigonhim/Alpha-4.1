@@ -121,16 +121,27 @@ def limits_text(limits: dict[str, float], region: str | None = None, delay: int 
 async def static_prefix(region: str | None = None, delay: int | None = None) -> str:
     """Large, rarely-changing prefix: identical across calls so the provider can cache it. With a scope, BRAIN's
     observed limits for that region/delay are added (they rarely change, so caching still works)."""
+    from ..config import settings as app_settings
+    from . import rulebook
+    from .library import library_text, references_text
+    from .regions import region_text
     ops = await operator_reference()
     observed = limits_text(await observed_limits(region, delay), region, delay) if region else ""
+    tier = getattr(app_settings.brain, "account_tier", rulebook.CONSULTANT)
     return "\n\n".join(part for part in [
         "You are a senior quantitative researcher writing WorldQuant BRAIN alphas.",
         BRAIN_PRIMER,
         FASTEXPR_RULES,
-        SUBMISSION_RULES,
+        rulebook.rules_text(tier),
+        "Settings heuristics: fundamentals -> decay 0, INDUSTRY, nanHandling ON; analyst -> decay 0-4, INDUSTRY; news -> "
+        "SUBINDUSTRY; options and price-volume -> MARKET or SECTOR (industry/subindustry can hurt); technical reversal -> "
+        "decay 10-30. Increase decay or use trade_when/hump to cut turnover.",
+        ("Region brief: " + region_text(region, delay)) if region else "",
         observed,
         ops,
         "Proven templates ({f},{f2} fields, {d} window, {g} group):\n" + template_catalog_text(),
+        "Templates from BRAIN's template and Power Pool workshops:\n" + library_text(),
+        "Worked examples from BRAIN articles (exact field ids; reuse the idea, not the copy):\n" + references_text(region),
         "Classic examples:\n" + "\n".join(f"- {e}" for e in PRICE_VOLUME_SEEDS + FUNDAMENTAL_SEEDS),
     ] if part)
 

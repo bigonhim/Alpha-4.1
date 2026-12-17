@@ -1,4 +1,4 @@
-# AlphaGo 4.0: a WorldQuant BRAIN alpha research desktop app
+# AlphaGo 4.1: a WorldQuant BRAIN alpha research desktop app
 
 AlphaGo is a Windows desktop app for BRAIN consultants. It finds data, generates FASTEXPR alphas with an LLM of your choice (Gemini, Claude, OpenAI or a local Ollama model) and templates, and simulates them through the official BRAIN API. It then optimises near-misses, runs BRAIN's own submission checks, and submits **only when you confirm**.
 
@@ -9,6 +9,20 @@ It is a local, single-user app. Your BRAIN password and LLM API keys are kept in
 **New to AlphaGo?** Start with the step-by-step [User guide](USER_GUIDE.md), with screenshots of every page. This README is the reference.
 
 ---
+
+## What is new in 4.1
+
+AlphaGo 4.1 builds the BRAIN training material (consultant rules, regions, neutralization, templates, Power Pool, the ACE API library) into the app. Full details are in [UPGRADE_4_1.md](UPGRADE_4_1.md).
+
+- **Rulebook:** every submission test as data, with BRAIN's own limits still taking precedence. It covers tier thresholds, the IS ladder, ATOM, sub-universe, correlation, CHN returns, HTVR, Fast D1, D0, Power Pool and region-agnostic alphas.
+- **Submission pre-test** in the alpha dialog: each test with its value, limit and source, the message BRAIN would show first, and next steps.
+- **Region profiles** (Max Trade, sign mirror, turnover caps, extra checks) and **neutralization by dataset category**, with COUNTRY first in multi-country regions.
+- **Template library:** 24 new templates and 18 reference examples, for the generator and the LLM.
+- **New Autopilot goals:** ATOM, high turnover, Fast D1, D0, region-agnostic, theme. The ASI/D1 Power Pool Dec'26 theme is preloaded.
+- **Follow-up simulations** that settle high-turnover classes, region-agnostic children, the D0 twin and the Fast D1 twin. **Load PnL & re-test** fills in the IS ladder and ATOM.
+- **Themes from a pasted announcement**, Osmosis allocation-guide checks, and local Genius tie-breakers.
+- **Python alphas follow BRAIN's documented `@alpha` contract** (built in and enforced by the code check); FASTEXPR → Python translation with operator and field descriptions; SuperAlpha **IS / OS component activation** with an OS reality check.
+- **Account type toggle** on the BRAIN Platform page (consultant by default) for fallback limits, plus rate-limit pacing from BRAIN's own headers.
 
 ## What is new in 4.0
 

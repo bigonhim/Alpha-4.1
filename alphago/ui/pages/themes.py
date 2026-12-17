@@ -200,6 +200,42 @@ async def page() -> None:
                 settings.save()
                 await render()
 
+            async def paste_announcement() -> None:
+                with ui.dialog() as dlg, ui.card().classes("ag-card p-6 w-[760px] max-w-full"):
+                    ui.label("New theme from the announcement").classes("text-lg font-semibold")
+                    ui.label("Paste the theme announcement from BRAIN's notifications. The app reads the name, dates, "
+                             "region, delay, universe, neutralization, decay, multiplier and the rule "
+                             "(region in (...), delay in (...), category in (...)). Check the result before "
+                             "adding it.").classes("ag-muted text-sm")
+                    box = ui.textarea(placeholder="ASI/D1 Power Pool Dec'26 ... 23 Nov - 20 Dec 2026 ...").classes(
+                        "w-full").props("autogrow outlined").mark("theme-announcement")
+                    preview = ui.label().classes("ag-mono text-xs whitespace-pre-wrap")
+
+                    def read() -> ThemeDef:
+                        th = themes.theme_from_announcement(box.value or "")
+                        preview.set_text(f"name {th.name}\nregion {th.region}  delay {th.delay}  universe {th.universe}\n"
+                                         f"neutralization {th.neutralization or '(category default)'}  decay "
+                                         f"{th.decay if th.decay >= 0 else '(category default)'}  multiplier "
+                                         f"{th.multiplier:g}\ndates {th.start or '?'} -> {th.end or '?'}\n"
+                                         f"rule {th.rule or '(none found)'}")
+                        return th
+
+                    async def add() -> None:
+                        th = read()
+                        if any(x.name == th.name for x in cfg.items):
+                            ui.notify("A theme with that name exists already.", type="warning")
+                            return
+                        cfg.items.append(th)
+                        settings.save()
+                        dlg.close()
+                        await render()
+
+                    with ui.row().classes("gap-2"):
+                        ui.button("Read", icon="visibility", on_click=read).props("flat").mark("theme-read")
+                        ui.button("Add theme", icon="add", on_click=add).mark("theme-add")
+                        ui.button("Cancel", on_click=dlg.close).props("flat")
+                dlg.open()
+
             async def remove_last() -> None:
                 if len(cfg.items) > 1:
                     cfg.items.pop()
@@ -208,6 +244,7 @@ async def page() -> None:
 
             with ui.row().classes("gap-2"):
                 ui.button("Add a theme", icon="add", on_click=add_theme).props("flat")
+                ui.button("Paste announcement…", icon="content_paste", on_click=paste_announcement).props("flat")
                 if len(cfg.items) > 1:
                     ui.button("Remove the last theme", icon="remove", on_click=remove_last).props("flat color=negative")
 

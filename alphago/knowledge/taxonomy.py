@@ -46,9 +46,13 @@ class Kind:
         return self.decay, self.neutralization, self.truncation, self.nan
 
 
+# 4.1: starting neutralizations follow BRAIN's "Neutralization" article (recommended neutralization by dataset category):
+# fundamental / analyst / earnings / short interest -> Industry; news -> Subindustry; option and price-volume -> Market or
+# Sector ("Industry or Subindustry could reduce the performance"); social media -> Subindustry / Industry; institutions ->
+# Sector / Industry; macro -> Market / Sector. The full try-order per category is knowledge.rulebook.neutralization_order.
 # order matters: the first kind with a matching keyword wins, and the specific ones come before the broad ones
 KINDS: tuple[Kind, ...] = (
-    Kind("fundamental", "Fundamental", "slow", 0, "SUBINDUSTRY", 0.08, "ON", 63, ("fundamental",),
+    Kind("fundamental", "Fundamental", "slow", 0, "INDUSTRY", 0.08, "ON", 63, ("fundamental",),
          "Reported quarterly: rank against peers and its own history on long windows; back-fill a quarter."),
     Kind("analyst", "Analyst estimates", "slow", 2, "INDUSTRY", 0.08, "ON", 63, ("analyst", "estimate"),
          "Revisions and surprises over estimate levels; back-fill a quarter."),
@@ -56,21 +60,21 @@ KINDS: tuple[Kind, ...] = (
          "Event data: trade the days after a report, not every day."),
     Kind("model", "Model", "slow", 2, "SUBINDUSTRY", 0.08, "ON", DEFAULT_BACKFILL, ("model",),
          "Vendor scores: already ranked, so normalise within a group."),
-    Kind("institutions", "Institutions", "slow", 2, "SUBINDUSTRY", 0.08, "ON", 63, ("institution", "ownership", "holding"),
+    Kind("institutions", "Institutions", "slow", 2, "INDUSTRY", 0.08, "ON", 63, ("institution", "ownership", "holding"),
          "Quarterly filings: slow, sparse; back-fill a quarter."),
     Kind("insiders", "Insiders", "fast", 4, "INDUSTRY", 0.08, "ON", 63, ("insider",),
          "Sparse events: back-fill, then decay the signal."),
     Kind("shortinterest", "Short interest", "fast", 4, "INDUSTRY", 0.08, "ON", DEFAULT_BACKFILL, ("shortinterest", "short"),
          "Reported twice a month: smooth before ranking."),
-    Kind("news", "News", "fast", 6, "INDUSTRY", 0.06, "ON", DEFAULT_BACKFILL, ("news",),
+    Kind("news", "News", "fast", 6, "SUBINDUSTRY", 0.06, "ON", DEFAULT_BACKFILL, ("news",),
          "Event driven and noisy: gate with trade_when and decay."),
     Kind("sentiment", "Sentiment", "fast", 6, "INDUSTRY", 0.06, "ON", DEFAULT_BACKFILL, ("sentiment",),
          "Noisy and fast: smooth, then rank."),
-    Kind("social", "Social media", "fast", 6, "INDUSTRY", 0.06, "ON", DEFAULT_BACKFILL, ("socialmedia", "social"),
+    Kind("social", "Social media", "fast", 6, "SUBINDUSTRY", 0.06, "ON", DEFAULT_BACKFILL, ("socialmedia", "social"),
          "Noisy and fast: smooth, then rank."),
-    Kind("option", "Options", "fast", 4, "INDUSTRY", 0.08, "ON", 5, ("option", "volatilitysurface", "impliedvol"),
+    Kind("option", "Options", "fast", 4, "SECTOR", 0.08, "ON", 5, ("option", "volatilitysurface", "impliedvol"),
          "Refreshes daily: a short back-fill; implied against realised volatility."),
-    Kind("price", "Price / volume", "fast", 10, "INDUSTRY", 0.08, "OFF", DEFAULT_BACKFILL, ("pricevolume", "pv", "price"),
+    Kind("price", "Price / volume", "fast", 10, "SECTOR", 0.08, "OFF", DEFAULT_BACKFILL, ("pricevolume", "pv", "price"),
          "Dense and fast: needs decay to keep turnover in range."),
     Kind("risk", "Risk", "slow", 2, "SUBINDUSTRY", 0.08, "ON", DEFAULT_BACKFILL, ("risk", "beta", "factor"),
          "Slow-moving exposures: good for neutralising against, thin as a signal."),

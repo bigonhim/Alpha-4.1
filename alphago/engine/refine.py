@@ -140,7 +140,7 @@ def alpha_checks(a: Alpha) -> list[dict[str, Any]]:
     checks = list(a.checks or a.is_checks or [])
     if checks:
         return checks
-    sharpe_lim, fitness_lim = limits_for(None, a.delay)
+    sharpe_lim, fitness_lim = limits_for(None, a.delay, a.region)
     out = []
     if a.sharpe is not None:
         out.append({"name": S, "result": "PASS" if a.sharpe >= sharpe_lim else "FAIL", "value": a.sharpe,

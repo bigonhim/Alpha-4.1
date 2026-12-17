@@ -428,8 +428,19 @@ class ResearchManager:
         forced = theme_overrides(t.theme, t.region)          # a BRAIN-theme task uses the theme's settings
         neut, decay = forced.get("neutralization", neut), forced.get("decay", decay)
         allowed = brain.options.neutralizations(t.region)
+        # 4.1 (knowledge/regions.py, rulebook.neutralization_order): multi-country regions neutralize by country first;
+        # regions that require (HKG/KOR/TWN) or recommend (ASI/JPN) Max Trade get it ON
+        from ..knowledge import regions as region_rules
+        from ..knowledge import rulebook
+        from ..knowledge.taxonomy import classify
+        prof = region_rules.profile(t.region)
+        if prof and prof.multi_country and "neutralization" not in forced:
+            order = rulebook.neutralization_order(classify(category).key, t.region, allowed=allowed)
+            neut = order[0] if order else neut
+        extra = {"maxTrade": "ON"} if prof and prof.max_trade in ("required", "recommended") and \
+            brain.options.has_setting("maxTrade") else {}
         base = normalize_settings({**scope, "decay": decay, "neutralization": neut if neut in allowed else allowed[0],
-                                   "truncation": trunc, "nanHandling": nan})
+                                   "truncation": trunc, "nanHandling": nan, **extra})
         dataset_tag = ",".join(t.dataset_ids or [])
         async with db.session() as s:
             done_exprs = set(await s.scalars(select(Candidate.expression).where(Candidate.task_id == task_id)))

@@ -44,6 +44,7 @@ class BrainSettings(BaseModel):
     auto_first_sync: bool = True      # an empty catalogue downloads itself after the first sign-in
     catalog_markets: int = 3          # markets read at once by the all-markets catalogue sync
     fields_resync_hours: int = 72     # a field sync skips datasets synced more recently than this (0 = always re-sync)
+    account_tier: str = "consultant"  # 4.1: consultant | user - which fallback limits apply (BRAIN's reported limits win)
 
 
 class ProviderSettings(BaseModel):
@@ -271,10 +272,23 @@ class ThemeDef(BaseModel):
     end: str = ""
     multiplier: float = 1.0           # from the announcement (informational: BRAIN applies it, the app only ranks by it)
     note: str = ""
+    rule: str = ""                    # 4.1: BRAIN's rule text, e.g. "region in (ASI), delay in (1), category in (model)"
+
+
+#: 4.1: themes announced in the training material (n2 "ASI/D1 Power Pool Dec'26", Hands-on Workshop 03). Added to a
+#: profile that lacks them by engine.themes.ensure_known_themes(); always recheck dates on BRAIN's theme page.
+KNOWN_THEMES: list[ThemeDef] = [
+    ThemeDef(name="ASI/D1 Power Pool Dec'26", region="ASI", delay=1, universe="MINVOL1M", neutralization="SLOW", decay=4,
+             start="2026-11-23", end="2026-12-20", multiplier=1.0,
+             note="Power Pool theme: <= 8 operators, <= 3 fields, Sharpe >= 1, PP correlation < 0.5; ASI robust universe "
+                  ">= 90%, Japan Sharpe >= 1, Max Trade ON, truncation 0.08. Recommended data: ai_news_scores, "
+                  "mmp_nlp_sentiment, sentiment7, news85, corporate_news_index (workshop-verified: fundamental23, "
+                  "fundamental17, analyst69, model26, model138, shortinterest3)."),
+]
 
 
 class ThemeSettings(BaseModel):
-    items: list[ThemeDef] = Field(default_factory=lambda: [ThemeDef()])
+    items: list[ThemeDef] = Field(default_factory=lambda: [ThemeDef(), *KNOWN_THEMES])
     auto_daily: bool = False          # after each quota reset, plan one task per active theme (Assisted: for approval)
     task_sims: int = 300              # simulations per theme task
     task_cores: int = 2               # GLB allows fewer concurrent simulations than other regions

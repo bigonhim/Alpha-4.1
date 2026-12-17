@@ -15,10 +15,23 @@ NON_BLOCKING = {"MATCHES_PYRAMID", "MATCHES_THEMES", "MATCHES_COMPETITION", "POW
 CORRELATION_CHECKS = {"SELF_CORRELATION", "PROD_CORRELATION"}
 
 FALLBACK_LIMITS = {
-    # delay -> (sharpe, fitness)
+    # delay -> (sharpe, fitness) for a BRAIN *user* (SUB). 4.1: the account tier (settings.brain.account_tier) picks the
+    # rulebook's consultant limits instead (1.58 / 1.0, D0 2.69 / 1.5; CHN 2.08 / 3.5) - see knowledge/rulebook.py.
     1: (1.25, 1.0),
     0: (2.0, 1.3),
 }
+
+
+def fallback_limits(delay: int | None, region: str | None = None) -> tuple[float, float]:
+    """Sharpe and Fitness limits used when BRAIN's check list gives none: the rulebook's, for the account tier."""
+    from ..knowledge import rulebook
+    try:
+        from ..config import settings
+        tier = settings.brain.account_tier
+    except Exception:  # noqa: BLE001 - no settings loaded (tests, tools): consultant
+        tier = rulebook.CONSULTANT
+    t = rulebook.thresholds(region, _delay(delay), tier)
+    return t.sharpe, t.fitness
 
 VERDICT_ORDER = ["rejected", "weak", "promising", "strong", "ready", "submitted"]
 
@@ -75,9 +88,9 @@ def _delay(delay: Any) -> int:
         return 1
 
 
-def limits_for(checks: list[dict[str, Any]] | None, delay: int | None) -> tuple[float, float]:
+def limits_for(checks: list[dict[str, Any]] | None, delay: int | None, region: str | None = None) -> tuple[float, float]:
     cm = check_map(checks)
-    fb_sharpe, fb_fitness = FALLBACK_LIMITS.get(_delay(delay), FALLBACK_LIMITS[1])
+    fb_sharpe, fb_fitness = fallback_limits(delay, region)
     sharpe_lim = _f((cm.get("LOW_SHARPE") or {}).get("limit")) or fb_sharpe
     fitness_lim = _f((cm.get("LOW_FITNESS") or {}).get("limit")) or fb_fitness
     return sharpe_lim, fitness_lim
@@ -100,6 +113,18 @@ def headline_failures(sharpe: float | None, fitness: float | None, turnover: flo
     return out
 
 
+def returns_failure(region: str | None, delay: Any, returns: float | None, checks: list[dict[str, Any]] | None) -> list[str]:
+    """CHN states a Returns minimum (8% D1, 12% D0). Counted only when BRAIN gave no answer on it."""
+    from ..knowledge import rulebook
+    if (region or "").upper() != "CHN" or returns is None:
+        return []
+    cm = check_map(checks)
+    if any(name in cm and str(cm[name].get("result", "")).upper() in ("PASS", "FAIL") for name in ("LOW_RETURNS",)):
+        return []
+    minimum = rulebook.thresholds("CHN", _delay(delay)).returns_min or 0.0
+    return ["LOW_RETURNS"] if returns < minimum else []
+
+
 def evaluate(
     *,
     sharpe: Any,
@@ -110,9 +135,10 @@ def evaluate(
     region: str | None = None,
     status: str | None = None,
     full_check_passed: bool = False,
+    returns: Any = None,
 ) -> Evaluation:
     sharpe_v, fitness_v, turnover_v = _f(sharpe), _f(fitness), _f(turnover)
-    sharpe_lim, fitness_lim = limits_for(checks, delay)
+    sharpe_lim, fitness_lim = limits_for(checks, delay, region)
     if str(status or "").upper() in ("ACTIVE", "DECOMMISSIONED"):
         return Evaluation("submitted", 100.0, sharpe_limit=sharpe_lim, fitness_limit=fitness_lim)
     if sharpe_v is None:
@@ -137,13 +163,16 @@ def evaluate(
         elif result == "WARNING":
             warnings.append(name)
     failing += headline_failures(sharpe_v, fitness_v, turnover_v, checks, sharpe_lim, fitness_lim)
+    failing += returns_failure(region, delay, _f(returns), checks)
 
     ratio = sharpe_v / sharpe_lim if sharpe_lim else 0.0
     fit_ratio = (fitness_v or 0.0) / fitness_lim if fitness_lim else 0.0
     ev = Evaluation("rejected", 0.0, failing, pending, warnings, sharpe_lim, fitness_lim)
 
-    # strongly negative alphas are just flipped signals (not in CHN, where shorting is constrained)
-    if ratio <= -0.7 and (region or "").upper() != "CHN":
+    # strongly negative alphas are just flipped signals - except where -1 * alpha is not the opposite alpha (CHN short-sale
+    # limits; KOR / TWN circuit breakers: knowledge/regions.py), where the negated alpha must be simulated on its own
+    from ..knowledge.regions import sign_mirror
+    if ratio <= -0.7 and sign_mirror(region):
         ev.flip_sign = True
         ev.notes.append("Negative Sharpe — the sign-flipped alpha is a candidate")
         ratio, fit_ratio = -ratio, abs(fit_ratio)
@@ -185,7 +214,8 @@ def reverdict(row: Any) -> Evaluation:
     /check passed. A "stale" pass (another alpha was submitted since) no longer counts until it is re-checked. The
     app's robustness test never changes the verdict: a fragile alpha stays "ready" and carries a badge."""
     ev = evaluate(sharpe=row.sharpe, fitness=row.fitness, turnover=row.turnover, checks=row.checks, delay=row.delay,
-                  region=row.region, status=row.status, full_check_passed=row.check_state == "pass")
+                  region=row.region, status=row.status, full_check_passed=row.check_state == "pass",
+                  returns=getattr(row, "returns", None))
     row.verdict, row.score = ev.verdict, ev.score
     return ev
 

@@ -269,6 +269,7 @@ class BrainClient:
                 await asyncio.sleep(min(30.0, 2 ** attempt + random.random()))
                 continue
             self.quota.update_from_headers(response.headers)
+            self.gate.observe_headers(bucket, response.headers)     # 4.1: pace before a 429 (ACE library behaviour)
             status = response.status_code
             # 429 = "API rate limit exceeded": wait out a shared cooldown, slow the bucket down, and retry patiently
             # (up to RATE_LIMIT_RETRIES, separate from the transient-error budget) instead of failing the job

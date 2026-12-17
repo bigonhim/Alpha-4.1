@@ -42,8 +42,51 @@ GOALS = {
     "power_pool": "Power Pool alphas: Sharpe ≥ 1.0 with ≤ 8 operators (repeats counted) and ≤ 3 data fields; "
                   "simple, robust, low correlation.",
     "pyramid": "Light new pyramids: alphas in this dataset category that pass every test.",
-    "genius": "Advance the Genius level: simple (few operators/fields), diverse, submittable alphas.",
+    "genius": "Advance the Genius level: simple (few operators/fields), diverse, submittable alphas. Tie-breakers: few "
+              "distinct operators and fields per alpha, many distinct ones across the quarter; pyramids need 3 alphas.",
+    # 4.1 goals (knowledge/rulebook.py)
+    "atom": "Single-dataset (ATOM) alphas: every data field from ONE dataset (grouping fields such as industry, country, "
+            "sector, market, exchange, currency do not count; inst_pnl/convert count as pv1). They skip the IS ladder "
+            "but need last-2-year Sharpe >= 2.38 (D1) / 3.96 (D0), x0.85 when turnover < 30%.",
+    "high_turnover": "High-turnover alphas (USA): turnover above 20% that comes from the idea - deltas, surprises, "
+                     "revisions, event reactions, a fast catalyst conditioned by a slow field - never from noise. Must "
+                     "keep Sharpe after costs (> 1.0), under maxTrade (> 2.0), in TOP200 (> 1.0), or after "
+                     "REVERSION_AND_MOMENTUM neutralization.",
+    "fast_d1": "Fast D1 alphas (USA, Delay 1): fields ending in _fast_d1 (overnight news, earnings, analyst, options); "
+               "returns = pv98_vwap_15m_delay_minus_1_returns_fast_d1, price = usa_vwap_15m_delay_minus_1_fast_d1; "
+               "vector fields inside vec_*; winsorize outliers; margin > 4 bps; it must beat the same alpha on the "
+               "plain D1 fields unless it uses the delta x_fast_d1 - x.",
+    "d0": "Delay-0 alphas (USA, EUR, CHN): liquid universes (USA TOP1000 or smaller), event premiums (earnings, M&A, "
+          "buybacks) gated with trade_when, Sharpe > 2.69 and Fitness > 1.5 (CHN 3.5 / Returns 12%); at most 5 D0 "
+          "submissions a month; a good D0 alpha keeps some performance at D1.",
+    "region_agnostic": "Region-agnostic alphas (D1; USA, EUR, ASI, GLB at once): fields present in at least two "
+                       "regions, one dataset preferred, scale-free forms (rank, zscore, ratios, time-series ops); at "
+                       "least two regions must pass Sharpe >= 1.58, Fitness >= 1.0 and 2-year Sharpe >= 1.58.",
+    "theme": "Match the active BRAIN theme (region, delay and dataset categories from the theme rule) with alphas "
+             "that pass every test; Power Pool themes also need <= 8 operators and <= 3 fields.",
 }
+
+
+def goal_filter(goal: str, specs: list[CandidateSpec], scope: dict[str, Any]) -> list[CandidateSpec]:
+    """Drop ideas that cannot count for the goal before they cost a simulation (4.1 rulebook)."""
+    from ..fastexpr import Ident, parse, walk
+    from ..knowledge import rulebook
+
+    if goal == "power_pool":
+        from .programs import power_pool_shape_ok
+        return [s for s in specs if power_pool_shape_ok(s.expression)]
+    if goal == "fast_d1":
+        kept = []
+        for s in specs:
+            try:
+                names = {n.name for n in walk(parse(s.expression)) if isinstance(n, Ident)}
+            except Exception:  # noqa: BLE001 - unreadable: the validator reports it later
+                continue
+            if rulebook.fast_d1_fields(names) and not rulebook.fast_d1_problems(names, scope.get("region"),
+                                                                                  scope.get("delay")):
+                kept.append(s)
+        return kept
+    return specs
 
 
 def utcnow() -> datetime:
@@ -328,10 +371,7 @@ class Autopilot:
             n_tpl += n_mut - len(muts)
         if n_tpl > 0:
             specs += await template_ideas(scope, dataset_id=dataset_id, n=n_tpl, base_settings=base, rng=self.rng)
-        if cfg.goal == "power_pool":
-            from .programs import power_pool_shape_ok
-            specs = [s for s in specs if power_pool_shape_ok(s.expression)]
-        return specs
+        return goal_filter(cfg.goal, specs, scope)
 
     async def _generate_v4(self, scope: dict[str, Any], dataset_id: str | None, n: int, move: str) -> list[CandidateSpec]:
         """4.0 path: bandit allocation over the allowed arms → generate → critic stage A (and B when on)."""
@@ -348,6 +388,7 @@ class Autopilot:
                                    base_settings=base, max_ops=8 if cfg.goal == "power_pool" else None,
                                    max_fields=3 if cfg.goal == "power_pool" else None,
                                    power_pool=cfg.goal == "power_pool", seed=self.rng.randrange(1, 2**31))
+        res.specs[:] = goal_filter(cfg.goal, res.specs, scope)
         alloc = res.allocation
         self.last_allocation = {"method": alloc.method, "reason": alloc.reason, "shares": alloc.shares,
                                 "counts": res.counts} if alloc else None

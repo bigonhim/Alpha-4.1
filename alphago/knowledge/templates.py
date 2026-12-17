@@ -64,6 +64,11 @@ TEMPLATES: list[Template] = [
                                  "group_neutralize(ts_zscore({f}, {d}), {g}), -1)"),
 ]
 
+# 4.1: the training-material library (knowledge/library.py), runnable entries only, after the core families
+from .library import LIBRARY as _LIBRARY  # noqa: E402  (library.py imports nothing from here)
+
+TEMPLATES += [Template(t.family, t.text, needs_f2=t.needs_f2, note=f"{t.name} ({t.source})") for t in _LIBRARY]
+
 # trade_when open events (machine_lib "third order" factory)
 OPEN_EVENTS = [
     "ts_arg_max(volume, 5) == 0",
@@ -101,15 +106,15 @@ FUNDAMENTAL_SEEDS = [
 
 # starting settings by data category (decay, neutralization, truncation, nanHandling)
 CATEGORY_SETTINGS = {
-    "fundamental": (0, "SUBINDUSTRY", 0.08, "ON"),
+    "fundamental": (0, "INDUSTRY", 0.08, "ON"),
     "analyst": (2, "INDUSTRY", 0.08, "ON"),
     "model": (2, "SUBINDUSTRY", 0.08, "ON"),
-    "news": (6, "INDUSTRY", 0.06, "ON"),
+    "news": (6, "SUBINDUSTRY", 0.06, "ON"),
     "sentiment": (6, "INDUSTRY", 0.06, "ON"),
-    "socialmedia": (6, "INDUSTRY", 0.06, "ON"),
-    "option": (4, "INDUSTRY", 0.08, "ON"),
-    "pv": (10, "INDUSTRY", 0.08, "OFF"),
-    "price volume": (10, "INDUSTRY", 0.08, "OFF"),
+    "socialmedia": (6, "SUBINDUSTRY", 0.06, "ON"),
+    "option": (4, "SECTOR", 0.08, "ON"),
+    "pv": (10, "SECTOR", 0.08, "OFF"),
+    "price volume": (10, "SECTOR", 0.08, "OFF"),
 }
 
 
@@ -228,16 +233,23 @@ ENUM_WINDOWS = (66, 126, 22, 252)
 ENUM_GROUPS = ("subindustry", "industry", "sector")
 
 
-def _first_order() -> list[Template]:
-    return [t for t in TEMPLATES if not t.needs_f2 and "{g}" not in t.text]
+def is_library(t: Template) -> bool:
+    """4.1 library templates (knowledge.library): enumerated once, after the core window sweep, so they add breadth
+    without pushing the core sweep's near misses out of a small budget."""
+    return t.family.startswith("lib_")
 
 
-def _group_order() -> list[Template]:
-    return [t for t in TEMPLATES if not t.needs_f2 and "{g}" in t.text]
+def _first_order(library: bool = False) -> list[Template]:
+    return [t for t in TEMPLATES if not t.needs_f2 and "{g}" not in t.text and is_library(t) == library]
 
 
-def _pair_order() -> list[Template]:
-    return [t for t in TEMPLATES if t.needs_f2] + PAIR_TEMPLATES
+def _group_order(library: bool = False) -> list[Template]:
+    return [t for t in TEMPLATES if not t.needs_f2 and "{g}" in t.text and is_library(t) == library]
+
+
+def _pair_order(library: bool = False) -> list[Template]:
+    core = [t for t in TEMPLATES if t.needs_f2 and is_library(t) == library]
+    return core if library else core + PAIR_TEMPLATES
 
 
 def enumerate_single(fields: list[tuple[str, str]], windows=ENUM_WINDOWS,  # noqa: ANN001, ANN201
@@ -251,6 +263,12 @@ def enumerate_single(fields: list[tuple[str, str]], windows=ENUM_WINDOWS,  # noq
                 if expr not in seen:
                     seen.add(expr)
                     yield expr, t.family
+    for t in _ordered(_first_order(library=True), family_order):        # library pass: one window each
+        for fid, ftype in fields:
+            expr = instantiate(t, wrap_field(fid, ftype, backfill), d=windows[0])
+            if expr not in seen:
+                seen.add(expr)
+                yield expr, t.family
 
 
 def enumerate_group(fields: list[tuple[str, str]], windows=(66, 126, 252), groups=ENUM_GROUPS,  # noqa: ANN001, ANN201
@@ -264,6 +282,13 @@ def enumerate_group(fields: list[tuple[str, str]], windows=(66, 126, 252), group
                     if expr not in seen:
                         seen.add(expr)
                         yield expr, t.family
+    for g in groups:                                                    # library pass: one window each
+        for t in _ordered(_group_order(library=True), family_order):
+            for fid, ftype in fields:
+                expr = instantiate(t, wrap_field(fid, ftype, backfill), d=windows[0], g=g)
+                if expr not in seen:
+                    seen.add(expr)
+                    yield expr, t.family
 
 
 def enumerate_pairs(fields_a: list[tuple[str, str]], fields_b: list[tuple[str, str]], windows=ENUM_WINDOWS,  # noqa: ANN001
@@ -283,6 +308,16 @@ def enumerate_pairs(fields_a: list[tuple[str, str]], fields_b: list[tuple[str, s
                         if expr not in seen:
                             seen.add(expr)
                             yield expr, t.family
+    for t in _ordered(_pair_order(library=True), family_order):         # library pass: one window, first group
+        for fa, ta in fields_a:
+            for fb, tb in fields_b:
+                if fa.lstrip("-") == fb.lstrip("-"):
+                    continue
+                expr = instantiate(t, wrap_field(fa, ta, backfill), wrap_field(fb, tb, backfill), d=windows[0],
+                                   g=groups[0])
+                if expr not in seen:
+                    seen.add(expr)
+                    yield expr, t.family
 
 
 def second_order(expr: str, groups=ENUM_GROUPS, rng: random.Random | None = None) -> list[tuple[str, str]]:  # noqa: ANN001
@@ -303,5 +338,6 @@ def third_order(alpha: str, rng: random.Random | None = None, k: int = 3) -> lis
 
 
 def template_catalog_text(limit: int = 40) -> str:
-    lines = [f"- [{t.family}] {t.text}" + (f"  ({t.note})" if t.note else "") for t in TEMPLATES[:limit]]
+    core = [t for t in TEMPLATES if not t.family.startswith("lib_")]      # the library has its own section (pack.py)
+    lines = [f"- [{t.family}] {t.text}" + (f"  ({t.note})" if t.note else "") for t in core[:limit]]
     return "\n".join(lines)

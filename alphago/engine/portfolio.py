@@ -277,11 +277,53 @@ async def review() -> list[ScopeReview]:
             big.append(f"{len(heavy)} alpha(s) above {pr.osmosis_max_points:,} points.")
         if avg_or_weak:
             some.append(f"{len(avg_or_weak)} alpha(s) with points are only rated Average.")
+        some += osmosis_rule_notes(region, held)
         best, _ = await plan_scope(region, delay, alphas, pr.osmosis_plan_max, rows=rows)
         if combo is not None and best.combo_sharpe and combo < 0.8 * best.combo_sharpe:
             some.append(f"Combo Sharpe {combo:.2f} is more than 20% below the best plan ({best.combo_sharpe:.2f}).")
         out.append(ScopeReview(region, delay, len(held), total, combo, combo2, _est_os(combo, combo2, early), corr,
                                big, some))
+    return out
+
+
+def osmosis_rule_notes(region: str, held: list[Alpha]) -> list[str]:
+    """4.1 Osmosis allocation guide (training material): turnover buckets, Max Trade re-runs, investability losses."""
+    from ..knowledge import regions as reg
+    from ..knowledge import rulebook as rb
+    notes: list[str] = []
+    hi = [a for a in held if (a.turnover or 0) > 0.20]
+    if hi:
+        notes.append(f"{len(hi)} alpha(s) with points trade above 20% turnover: the guide advises against them unless "
+                     "the investability-constrained Sharpe holds up.")
+    prof = reg.profile(region)
+    off = [a for a in held if str((a.settings or {}).get("maxTrade", "OFF")).upper() != "ON"]
+    if off and prof and prof.max_trade in ("required", "recommended"):
+        notes.append(f"{len(off)} alpha(s) with points ran with Max Trade OFF: re-run them with Max Trade ON "
+                     "(the guide's advice for old alphas) and keep the ones that hold.")
+    drop = rb.OSMOSIS["drop_if_investability_sharpe_loss"]
+    lossy = []
+    for a in held:
+        raw = a.raw if isinstance(a.raw, dict) else {}
+        inv = (raw.get("is") or {}).get("investabilityConstrained") if isinstance(raw.get("is"), dict) else None
+        s_inv = inv.get("sharpe") if isinstance(inv, dict) else None
+        if isinstance(s_inv, (int, float)) and a.sharpe and a.sharpe > 0 and s_inv < (1 - drop) * a.sharpe:
+            lossy.append(a.id)
+    if lossy:
+        notes.append(f"{len(lossy)} alpha(s) lose {drop:.0%}+ of their Sharpe under investability constraints: "
+                     "exclude them unless they are unique.")
+    return notes
+
+
+def portfolio_notes(scopes: list[ScopeReview]) -> list[str]:
+    """Notes across scopes: the allocation needs at least 3 scopes of >= 10 alphas and 100,000 points each."""
+    from ..knowledge import rulebook as rb
+    o = rb.OSMOSIS
+    full = [s for s in scopes if s.alphas >= o["min_alphas_per_scope"] and s.points == o["points_per_scope"]]
+    out = []
+    if len(full) < o["min_scopes"]:
+        out.append(f"Only {len(full)} scope(s) meet the Osmosis rule (>= {o['min_alphas_per_scope']} alphas and "
+                   f"exactly {o['points_per_scope']:,} points); at least {o['min_scopes']} are required. "
+                   "The guide advises more than 3.")
     return out
 
 

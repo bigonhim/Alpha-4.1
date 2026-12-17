@@ -144,6 +144,15 @@ async def mark_stale_after_submission(alpha_id: str) -> int:
     return len(stale)
 
 
+async def reverdict_all() -> int:
+    """Re-work every unsubmitted alpha's verdict (after the account type changes the fallback limits)."""
+    async with db.write() as s:
+        rows = list(await s.scalars(select(Alpha).where(Alpha.status != "ACTIVE", Alpha.type == "REGULAR")))
+        for row in rows:
+            reverdict(row)
+    return len(rows)
+
+
 async def rederive_check_states() -> int:
     """Re-read stored /check results with the current rules, so alphas an older rule left stuck come free. Runs at
     startup; touches only alphas whose stored result now reads differently.

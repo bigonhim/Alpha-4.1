@@ -47,7 +47,8 @@ async def page() -> None:
         with card("w-[58%]"):
             ui.label("Code").classes("ag-section-title")
             name = ui.input("Name").classes("w-full")
-            code = ui.textarea("Python code", value=cfg.starter or "").classes("w-full ag-mono").props(
+            from ...knowledge import python_spec
+            code = ui.textarea("Python code", value=cfg.starter or python_spec.EXAMPLE).classes("w-full ag-mono").props(
                 "outlined autogrow input-style='min-height:320px'")
             check_box = ui.column().classes("w-full gap-0")
             opts = brain.options
@@ -79,7 +80,9 @@ async def page() -> None:
             ui.label("Write with AI").classes("ag-section-title")
             idea = ui.textarea("Idea", placeholder="e.g. 12-1 month momentum, skipping the most recent month, "
                                "within industry").classes("w-full").props("autogrow")
-            base_expr = ui.input("Or translate this FASTEXPR expression (optional)").classes("w-full ag-mono")
+            base_expr = ui.input("Or translate a FASTEXPR alpha: its id or expression (optional)").classes(
+                "w-full ag-mono").tooltip("With an alpha id, the Python version is tagged from_<id> on BRAIN, as the "
+                                          "docs ask, so the two can be compared.")
             with ui.row().classes("gap-2"):
                 ui.button("Write code", icon="auto_awesome", on_click=lambda: do_write())
             ui.separator()
@@ -98,9 +101,10 @@ async def page() -> None:
 
     with ui.expansion("Reference and template (paste from BRAIN's Python Alpha docs)", icon="menu_book").classes(
             "w-full"):
-        ui.label("BRAIN publishes no public spec for Python alphas. Paste the official documentation or a working "
-                 "example from the platform here: the AI writes code against it, not from guesses. The template is "
-                 "loaded into the editor when the page opens.").classes("ag-muted text-xs")
+        ui.label("BRAIN's Python Alpha contract (the @alpha decorator, data / store, float32 output, allowed imports) "
+                 "is built in from the training material and the code check enforces it. Paste anything extra here "
+                 "(newer docs, a working example); the template is loaded into the editor when the page opens.").classes(
+            "ag-muted text-xs")
         ref = ui.textarea("Reference", value=cfg.reference).classes("w-full ag-mono").props("outlined autogrow")
         starter = ui.textarea("Template", value=cfg.starter).classes("w-full ag-mono").props("outlined autogrow")
         with ui.row().classes("gap-3 items-end"):
@@ -170,7 +174,7 @@ async def page() -> None:
             return
         await run_job("python_alpha_simulate", f"Python alpha: {name.value or 'untitled'}",
                       {"code": code.value, "settings": base_settings(), "name": name.value or "",
-                       "hypothesis": state["hypothesis"]})
+                       "hypothesis": state["hypothesis"], "source_alpha_id": state.get("source_alpha_id")})
 
     async def do_write() -> None:
         from ...llm import llm
@@ -178,8 +182,16 @@ async def page() -> None:
             ui.notify("Set up an AI provider on the LLM Integration page first.", type="warning")
             return
         status.set_text("The AI is writing the code…")
+        fastexpr, state["source_alpha_id"] = (base_expr.value or "").strip(), None
+        if fastexpr and " " not in fastexpr and "(" not in fastexpr:      # an alpha id: translate its expression
+            from ...db import db
+            from ...db.models import Alpha
+            async with db.session() as s:
+                src = await s.get(Alpha, fastexpr)
+            if src is not None and src.code:
+                state["source_alpha_id"], fastexpr = src.id, src.code
         try:
-            d = await pa.write_code(idea.value or "", fastexpr=base_expr.value or "", region=region.value,
+            d = await pa.write_code(idea.value or "", fastexpr=fastexpr, region=region.value,
                                     delay=int(delay.value), universe=universe.value)
         except Exception as exc:
             notify_error(exc, "")

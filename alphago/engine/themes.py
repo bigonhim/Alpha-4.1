@@ -72,6 +72,104 @@ def overrides(task_theme_name: str | None, region: str) -> dict[str, Any]:
     return out
 
 
+def ensure_known_themes() -> list[str]:
+    """Add the themes the app ships with (config.KNOWN_THEMES) to a profile that lacks them, by name. Returns the
+    names added; the caller saves settings."""
+    from ..config import KNOWN_THEMES
+    have = {t.name for t in settings.themes.items}
+    added = [t.model_copy() for t in KNOWN_THEMES if t.name not in have]
+    settings.themes.items.extend(added)
+    return [t.name for t in added]
+
+
+def parse_rule(rule: str) -> dict[str, list[str]]:
+    """BRAIN's theme rule text, e.g. "region in (ASI), delay in (1), category in (model, macro)" -> {"region": ["ASI"],
+    "delay": ["1"], "category": ["model", "macro"]} (Advisory Theme Calendar format)."""
+    import re
+    out: dict[str, list[str]] = {}
+    for key, values in re.findall(r"(\w+)\s+in\s*\(([^)]*)\)", rule or "", flags=re.I):
+        out[key.lower()] = [v.strip() for v in values.split(",") if v.strip()]
+    return out
+
+
+def rule_matches(rule: str, *, region: str, delay: int, category: str | None = None) -> bool:
+    r = parse_rule(rule)
+    if "region" in r and region.upper() not in {x.upper() for x in r["region"]}:
+        return False
+    if "delay" in r and str(delay) not in r["delay"]:
+        return False
+    if "category" in r and category is not None and category.lower() not in {x.lower() for x in r["category"]}:
+        return False
+    return bool(r)
+
+
+_MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov",
+                                         "dec"), 1)}
+_MONTH_RE = (r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
+             r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)")
+_REGIONS = ("USA", "EUR", "ASI", "GLB", "CHN", "JPN", "HKG", "KOR", "TWN", "IND", "AMR", "GBR", "DEU")
+_NEUTS = ("REVERSION_AND_MOMENTUM", "SLOW_AND_FAST", "SUBINDUSTRY", "INDUSTRY", "SECTOR", "COUNTRY", "MARKET",
+          "STATISTICAL", "CROWDING", "SLOW", "FAST", "NONE")
+
+
+def _dates(text: str, today: date | None = None) -> list[str]:
+    """Dates in reading order (ISO, "23 Nov 2026", "Nov 23, 2026"); a date without a year takes the next year given."""
+    import re
+    found: list[tuple[int, int | None, int, int]] = []          # (position, year, month, day)
+    for m in re.finditer(r"(\d{4})-(\d{2})-(\d{2})", text):
+        found.append((m.start(), int(m.group(1)), int(m.group(2)), int(m.group(3))))
+    for m in re.finditer(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+" + _MONTH_RE + r"\b\.?,?(?:\s+(\d{4}))?", text, flags=re.I):
+        mon = _MONTHS.get(m.group(2)[:3].lower())
+        if mon:
+            found.append((m.start(), int(m.group(3)) if m.group(3) else None, mon, int(m.group(1))))
+    for m in re.finditer(r"\b" + _MONTH_RE + r"\b\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b,?(?:\s+(\d{4}))?", text, flags=re.I):
+        mon = _MONTHS.get(m.group(1)[:3].lower())
+        if mon and not any(abs(p - m.start()) < 3 for p, *_ in found):
+            found.append((m.start(), int(m.group(3)) if m.group(3) else None, mon, int(m.group(2))))
+    found.sort()
+    out: list[str] = []
+    year_default = (today or date.today()).year
+    for i, (_, y, mo, d) in enumerate(found):
+        if y is None:
+            y = next((yy for _, yy, _, _ in found[i + 1:] if yy), year_default)
+        try:
+            out.append(date(y, mo, d).isoformat())
+        except ValueError:
+            continue
+    return out
+
+
+def theme_from_announcement(text: str, today: date | None = None) -> ThemeDef:
+    """A ThemeDef from the text of BRAIN's theme announcement (pasted from the notification). Fields it cannot find keep
+    their defaults; review them before saving."""
+    import re
+    body = text or ""
+    name = next((ln.strip() for ln in body.splitlines() if ln.strip()), "Theme")[:64]
+    rule_m = re.search(r"((?:\w+\s+in\s*\([^)]*\)\s*,?\s*(?:and\s+)?)+)", body, flags=re.I)
+    rule = rule_m.group(1).strip().rstrip(",") if rule_m else ""
+    r = parse_rule(rule)
+    region = (r.get("region") or [None])[0]
+    if not region:
+        m = re.search(r"\b(" + "|".join(_REGIONS) + r")\b", body)
+        region = m.group(1) if m else "GLB"
+    delay = r.get("delay", [None])[0]
+    if delay is None:
+        m = re.search(r"\bD([01])\b|delay\s*[:=]?\s*([01])\b", body, flags=re.I)
+        delay = (m.group(1) or m.group(2)) if m else "1"
+    uni = re.search(r"\b(ILLIQUID_MINVOL1M|MINVOL\d+M|TOPDIV\d+|TOPSP\d+|TOPCS\d+|TOP\d+)\b", body)
+    neut = next((n for n in _NEUTS if re.search(rf"\b{n}\b", body)), "")
+    dec = re.search(r"decay\D{0,6}(\d{1,3})\b", body, flags=re.I)
+    mult = re.search(r"(\d+(?:\.\d+)?)\s*[xX×]\b|multiplier\D{0,12}(\d+(?:\.\d+)?)", body, flags=re.I)
+    days = _dates(body, today)
+    return ThemeDef(
+        name=name, enabled=True, region=region.upper(), delay=int(delay),
+        universe=uni.group(1) if uni else ("MINVOL1M" if region.upper() in ("ASI", "GLB") else "TOP3000"),
+        neutralization=neut, decay=int(dec.group(1)) if dec else -1,
+        start=days[0] if days else "", end=days[-1] if len(days) > 1 else "",
+        multiplier=float(mult.group(1) or mult.group(2)) if mult else 1.0,
+        note=" ".join(body.split())[:400], rule=rule)
+
+
 def theme_hits(a: Alpha) -> list[str]:
     """Theme names an alpha matches: from every MATCHES_THEMES check that passed, plus the alpha's own `themes`."""
     names: list[str] = []
@@ -144,6 +242,13 @@ async def ranked_datasets(t: ThemeDef) -> list[dict[str, Any]]:
         out.append({"id": d.id, "name": d.name, "category": d.category_name, "fields": d.field_count,
                     "ai_score": r.ai_score if r else None, "tested": int(tested.get(d.id, 0) or 0),
                     "pyramid": d.pyramid_multiplier, "theme_flag": bool(d.themes) or d.id in ids})
+    cats = {c.lower() for c in parse_rule(getattr(t, "rule", "")).get("category", [])}
+    if cats:                          # 4.1: the theme's rule names the data categories that count
+        def in_rule(x: dict[str, Any]) -> bool:
+            c = (x.get("category") or "").lower()
+            return any(k in c or c in k for k in cats) if c else False
+        matching = [x for x in out if in_rule(x)]
+        out = matching or out
     out.sort(key=lambda x: (-(x["ai_score"] or 50), x["tested"], -(x["pyramid"] or 1)))
     return out
 

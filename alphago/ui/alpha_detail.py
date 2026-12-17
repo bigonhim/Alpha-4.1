@@ -125,6 +125,62 @@ async def repair_block(a: Alpha) -> None:
                 ui.label(line).classes("text-xs ag-mono")
 
 
+PRETEST_COLOR = {"pass": "ag-green", "fail": "ag-red", "unknown": "ag-amber", "info": "ag-muted"}
+
+
+async def pretest_block(a: Alpha) -> None:
+    """4.1: every submission test BRAIN will run, worked out locally from the rulebook (BRAIN's own values win)."""
+    if not a.code and (a.type or "REGULAR") != "SUPER":
+        return
+    box = ui.column().classes("w-full")
+
+    async def draw(fetch_pnl: bool = False) -> None:
+        from ..engine import followups
+        from ..engine.pretest import pretest_alpha
+        box.clear()
+        try:
+            p = await pretest_alpha(a.id, fetch_pnl=fetch_pnl)
+        except Exception as exc:  # noqa: BLE001 - a broken pre-test never blocks the dialog
+            with box:
+                ui.label(f"Pre-test unavailable: {exc}").classes("ag-muted text-xs")
+            return
+        title = f"Submission pre-test: {p.state.upper()}" + (f" · {', '.join(p.classes)}" if p.classes else "")
+        kinds = followups.applicable(a)
+        with box, ui.expansion(title, icon="fact_check", value=p.state == "fail" or fetch_pnl).classes("w-full"):
+            if p.message:
+                ui.label(f"BRAIN would say first: \u201c{p.message}\u201d").classes("ag-amber text-sm")
+            for ln in p.lines:
+                val = fmt_num(ln.value, 3) if isinstance(ln.value, (int, float)) else (ln.value or "—")
+                lim = fmt_num(ln.limit, 3) if isinstance(ln.limit, (int, float)) else (ln.limit or "")
+                with ui.row().classes("items-center gap-2 w-full no-wrap"):
+                    ui.label(ln.state.upper()).classes(f"{PRETEST_COLOR.get(ln.state, '')} text-xs ag-mono w-16")
+                    ui.label(ln.test).classes("text-sm w-64")
+                    ui.label(f"{val}" + (f"  (limit {lim})" if lim != "" else "")).classes("text-xs ag-mono w-56")
+                    ui.label((ln.detail or "") + ("  [BRAIN]" if ln.source == "brain" else "")).classes(
+                        "ag-muted text-xs")
+            if p.next_steps:
+                ui.label("Next steps").classes("ag-muted text-xs pt-1")
+                for step in p.next_steps:
+                    ui.label(f"\u2022 {step}").classes("text-sm")
+            with ui.row().classes("gap-2 pt-1"):
+                if any(ln.test.startswith(("IS_LADDER", "ATOM")) and ln.state == "unknown" for ln in p.lines):
+                    ui.button("Load PnL & re-test", icon="download", on_click=lambda: draw(True)).props("flat dense")
+                if kinds:
+                    async def start_followups() -> None:
+                        n = len(followups.plan(a, kinds))
+                        await jobs.submit("followups", f"Follow-ups for {a.id}", {"alpha_id": a.id, "kinds": kinds})
+                        ui.notify(f"Queued {n} follow-up simulation(s) ({', '.join(kinds)}). Reopen the alpha "
+                                  "when the job is done.", type="info")
+                    ui.button(f"Run follow-up simulations ({', '.join(kinds)})", icon="call_split",
+                              on_click=start_followups).props("flat dense").tooltip(
+                        "HTVR: maxTrade / TOP200 / TOP500 / RAM re-runs; region-agnostic: the same alpha in the other "
+                        "regions; D0: the Delay 0 twin; Fast D1: the plain D1 twin. Uses simulation quota.")
+            ui.label("Local estimate from the 4.1 rulebook; BRAIN's Check is the authority and nothing is submitted "
+                     "from here.").classes("ag-muted text-xs pt-1")
+
+    await draw()
+
+
 async def load_alpha(alpha_id: str) -> Alpha | None:
     async with db.session() as s:
         return await s.get(Alpha, alpha_id)
@@ -269,6 +325,7 @@ async def open_alpha(alpha_id: str, on_change: Callable[[], Any] | None = None) 
         with ui.row().classes("gap-1 flex-wrap"):
             for c in a.checks or []:
                 check_badge(c)
+        await pretest_block(a)
         await repair_block(a)
 
         chart_box = ui.column().classes("w-full")

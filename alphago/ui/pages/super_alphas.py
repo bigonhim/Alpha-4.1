@@ -71,10 +71,18 @@ async def page() -> None:
                 limit = ui.number("Selection limit (≥10)", value=20, min=10).classes("w-40")
                 handling = ui.select(["POSITIVE", "NON_ZERO", "NON_NAN"], value="POSITIVE",
                                      label="Selection handling").classes("w-40")
+                activation = ui.select({"IS": "IS (research)", "OS": "OS (reality check)"}, value="IS",
+                                       label="Component activation").classes("w-44").tooltip(
+                    "IS: components count from the start of their in-sample period (10 years, can be inflated). "
+                    "OS: each component counts only from its own OS start date (unseen data, < 5 years). Research "
+                    "with IS, then check every major change with OS.")
             result = ui.label().classes("text-sm ag-cyan")
             with ui.row().classes("gap-2"):
                 ui.button("Preview selection", icon="visibility", on_click=lambda: do_preview()).props("flat")
                 sim_btn = ui.button("Simulate SuperAlpha", icon="play_arrow", on_click=lambda: do_sim())
+                os_btn = ui.button("OS reality check", icon="compare_arrows", on_click=lambda: do_os_check()).props(
+                    "flat").tooltip("Simulate the same SuperAlpha with IS and with OS component activation and "
+                                    "compare: an improvement that does not show with OS is likely overfitted to IS.")
             ui.label("3 · Describe & submit").classes("ag-section-title mt-3")
             sa_id = ui.input("SuperAlpha id (after simulation)").classes("w-56")
             with ui.row().classes("gap-2"):
@@ -84,9 +92,13 @@ async def page() -> None:
                 ui.button("Submit…", icon="send", on_click=lambda: confirm_submit(sa_id.value) if sa_id.value else None
                           ).props("color=positive")
 
-    def settings() -> dict:
-        return {"region": region.value, "universe": universe.value, "delay": int(delay.value),
-                "neutralization": neut.value, "decay": int(decay.value or 0), "truncation": float(trunc.value or 0.08)}
+    def settings(act: str | None = None) -> dict:
+        out = {"region": region.value, "universe": universe.value, "delay": int(delay.value),
+               "neutralization": neut.value, "decay": int(decay.value or 0), "truncation": float(trunc.value or 0.08)}
+        act = act or activation.value
+        if act == "OS" or brain.options.has_setting("componentActivation"):   # IS is BRAIN's default otherwise
+            out["componentActivation"] = act
+        return out
 
     async def reload() -> None:
         async with db.session() as s:
@@ -166,6 +178,29 @@ async def page() -> None:
             notify_error(exc, "SuperAlpha simulation failed: ")
         finally:
             sim_btn.props(remove="loading")
+
+    async def do_os_check() -> None:
+        if not brain.client.logged_in:
+            ui.notify("Sign in to BRAIN first.", type="warning")
+            return
+        os_btn.props("loading")
+        try:
+            ids = {}
+            for act in ("IS", "OS"):
+                ids[act] = await superalpha.simulate_super(selection.value, combo.value, settings(act),
+                                                           int(limit.value or 20), handling.value)
+            async with db.session() as s:
+                rows = {k: await s.get(Alpha, v) for k, v in ids.items()}
+            is_s, os_s = (rows["IS"].sharpe if rows["IS"] else None), (rows["OS"].sharpe if rows["OS"] else None)
+            keep = "" if is_s is None or os_s is None else (
+                " · holds up out of sample" if os_s >= 0.7 * is_s else " · drops sharply with OS activation: likely "
+                                                                       "overfitted to IS")
+            result.set_text(f"IS activation {ids['IS']}: Sharpe {is_s} · OS activation {ids['OS']}: Sharpe {os_s}{keep}")
+            sa_id.value = ids["OS"]
+        except Exception as exc:
+            notify_error(exc, "OS reality check failed: ")
+        finally:
+            os_btn.props(remove="loading")
 
     async def describe() -> None:
         if not sa_id.value:

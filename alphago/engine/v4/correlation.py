@@ -216,7 +216,7 @@ def judge(parent: Alpha, child: Alpha, kind: str, parent_corr: float | None, chi
         return Judgement(False, False, False, "No measured correlation of the same kind for both: not judged "
                                               "(structural difference is not evidence).", trade)
     moved = child_corr <= parent_corr - MIN_DROP
-    sh_lim, fit_lim = limits_for(child.checks, child.delay)
+    sh_lim, fit_lim = limits_for(child.checks, child.delay, child.region)
     keep = (child.sharpe or 0) >= KEEP_SHARPE * (parent.sharpe or 0) and (child.fitness or 0) >= min(
         fit_lim, (parent.fitness or 0) * KEEP_SHARPE) and (child.turnover or 0) <= max(0.7, parent.turnover or 0)
     if not moved:

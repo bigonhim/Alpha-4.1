@@ -27,7 +27,7 @@ from ...brain import brain
 from ...config import settings
 from ...db import db
 from ...db.models import KV, Alpha, DataField, Operator
-from ..evaluator import FALLBACK_LIMITS, NON_BLOCKING
+from ..evaluator import NON_BLOCKING, fallback_limits
 
 LIVE, CACHED, BUILTIN, TARGET, HEURISTIC, UNKNOWN = "live", "cached", "built-in", "your target", "heuristic", "unknown"
 CONFIRM_KEY = "v4_confirmed_requirements"
@@ -192,7 +192,7 @@ async def requirements(region: str | None = None, delay: int | None = None) -> d
         targets.append(Fact("target:returns", "Returns ≥", t.returns_min, TARGET))
     for f in targets:
         f.note = "Your research target — not a BRAIN rule; never blocks submission."
-    fb = FALLBACK_LIMITS.get(delay, FALLBACK_LIMITS[1])
+    fb = fallback_limits(delay)
     heuristics = [
         Fact("heur:fallback_sharpe", "Fallback Sharpe limit when BRAIN returns none", fb[0], HEURISTIC,
              note="Used only when a check result carries no limit."),
@@ -315,6 +315,51 @@ async def validate_candidate(expression: str, st: dict[str, Any]) -> CandidateVa
     for issue in vr.warnings:
         res.lines.append(CheckLine("shape", True, "Warning: " + issue.message, EXPLAIN.get(issue.code, "")))
     sl = check_settings(st)
+    if vr.program is not None:
+        sl += rule_lints(vr.program, st)
     res.lines.extend(sl)
     res.ok = res.ok and all(x.ok for x in sl)
     return res
+
+
+def rule_lints(program: Any, st: dict[str, Any]) -> list[CheckLine]:
+    """4.1 rulebook lints (knowledge/rulebook.py, knowledge/regions.py). Hard problems are `ok=False`; advice is a
+    warning (`ok=True`) with a fix."""
+    from ...fastexpr import Call, Ident, walk
+    from ...knowledge import regions, rulebook
+
+    out: list[CheckLine] = []
+    region = str(st.get("region") or "").upper()
+    delay = st.get("delay")
+    last = program.statements[-1] if getattr(program, "statements", None) else program
+    if isinstance(last, Call) and last.name == "group_neutralize":
+        neut = str(st.get("neutralization") or "").upper()
+        if neut not in ("NONE", "") or (st.get("decay") or 0) or (st.get("truncation") or 0):
+            out.append(CheckLine("settings", True, "Warning: group_neutralize is the last operator, but the settings "
+                                 "neutralize / decay / truncate again after it.",
+                                 "Set Neutralization NONE, Decay 0, Truncation 0 (put decay or truncation inside the "
+                                 "expression, before group_neutralize)."))
+    calls = [n for n in walk(program) if isinstance(n, Call)]
+    for c in calls:
+        if c.name == "group_neutralize" and c.args and isinstance(c.args[0], Call) and c.args[0].name == "group_neutralize":
+            out.append(CheckLine("shape", True, "Warning: group_neutralize inside group_neutralize - the second partly "
+                                 "undoes the first.", "Use one combined group: densify(group_cartesian_product(industry, "
+                                 "country))."))
+            break
+    odd = sorted({int(a.value) for c in calls if c.name.startswith("ts_") and len(c.args) >= 2
+                  for a in c.args[1:2] if type(a).__name__ == "Num" and float(a.value).is_integer()
+                  and int(a.value) not in rulebook.SIMPLE_WINDOWS})
+    if odd:
+        out.append(CheckLine("shape", True, f"Warning: unusual lookback windows {odd}.",
+                             "Prefer the simple set 5, 20, 60, 120, 252 (and 21/63/126): tuned windows rarely hold out "
+                             "of sample."))
+    if regions.max_trade_required(region) and str(st.get("maxTrade", "OFF")).upper() != "ON":
+        out.append(CheckLine("settings", False, f"{region} requires Max Trade ON.", "Set maxTrade to ON."))
+    elif (regions.profile(region) and regions.profile(region).max_trade == "recommended"
+          and str(st.get("maxTrade", "OFF")).upper() != "ON"):
+        out.append(CheckLine("settings", True, f"Warning: in {region} Max Trade ON is recommended (or the "
+                             "investability-constrained Sharpe must exceed 0.7 x Sharpe).", "Set maxTrade to ON."))
+    fields = {n.name for n in walk(program) if isinstance(n, Ident)}
+    for problem in rulebook.fast_d1_problems(fields, region, delay):
+        out.append(CheckLine("fields", False, f"Fast D1: {problem}."))
+    return out

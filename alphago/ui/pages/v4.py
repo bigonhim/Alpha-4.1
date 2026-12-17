@@ -814,6 +814,30 @@ async def platform() -> None:
     page_header("BRAIN Platform", "What the app knows about BRAIN, where each fact came from and how fresh it is. "
                                   "Official limits are those BRAIN reported in your own check results.")
     with card("w-full"):
+        from ...config import settings as app_settings
+        from ...knowledge import rulebook as rb
+        ui.label("Account type (4.1 rulebook)").classes("ag-section-title")
+        ui.label("Used only when BRAIN's check gives no limit: the fallback Sharpe / Fitness, the IS ladder and the "
+                 "rules the AI is told. BRAIN's own limits always win.").classes("ag-muted text-sm")
+
+        def tier_text(tier: str) -> str:
+            t1, t0 = rb.thresholds("USA", 1, tier), rb.thresholds("USA", 0, tier)
+            return (f"D1 Sharpe > {t1.sharpe}, Fitness > {t1.fitness} · D0 Sharpe > {t0.sharpe}, Fitness > {t0.fitness}"
+                    " · CHN D1 Sharpe > 2.08, Returns > 8%")
+
+        tier_info = ui.label(tier_text(app_settings.brain.account_tier)).classes("ag-mono text-xs")
+
+        async def set_tier(e) -> None:  # noqa: ANN001
+            from ...engine.actions import reverdict_all
+            app_settings.brain.account_tier = e.value
+            app_settings.save()
+            tier_info.set_text(tier_text(e.value))
+            n = await reverdict_all()
+            ui.notify(f"Account type: {e.value}. {n} unsubmitted alpha verdict(s) re-worked.")
+
+        ui.toggle({rb.CONSULTANT: "Research Consultant", rb.USER: "BRAIN user"}, value=app_settings.brain.account_tier,
+                  on_change=set_tier)
+    with card("w-full"):
         ui.label("Metadata").classes("ag-section-title")
         table([f.as_dict() for f in await capabilities.metadata_status()], "h-[220px]", on_alpha=False)
 
